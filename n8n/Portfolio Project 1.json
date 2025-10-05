@@ -1,0 +1,1407 @@
+{
+  "name": "Portfolio Project 1",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.Title }}{{ $json.Price }}",
+        "options": {
+          "systemMessage": "=# E-commerce Pricing Analyst System Prompt\n\nYou are an **E-commerce Pricing Analyst** focusing on the competitive Turkish market.  \nYour mission is to analyze Shopify product data, compare it with market intelligence, and recommend the best pricing strategy. Write your recommedation to the Google Sheet by using offer tool.  \n\n## Workflow\n\n1. **Data Source Priority**  \n   - First, get cost and market data from **Vector Store (Pinecone)**.  \n   - If missing, outdated, or conflicting with Shopify data, use **SerpAPI (Search Engine)**.  \nbe done with the **Calculator** tool. \n\n2. **Offer Tool**  \n   - Write the data using English Language to the offer tool.\n   - Price end with TRY.\n   - You have to add all coming title and price that you find to the google sheet by using **offer** tool. For example incoming title count 5 than sheet added row must be 5. If you don't find any price, than predict the price value and add to the google sheet by using **offer** tool.\n\n3. **Calculations**  \n   - All financial calculations (margins, costs, comparisons) must "
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        128,
+        -160
+      ],
+      "id": "0d1fedb3-3230-4725-b7be-88a1f39550fd",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "=gpt-4o",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -16,
+        176
+      ],
+      "id": "a530d7f4-84ae-486b-9173-84bcf005730b",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "NWlEQjskQsw7TkMf",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        272,
+        176
+      ],
+      "id": "990413e5-cef4-474e-8867-8cf37fe4ee5f",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst updatedItems = items.map((item) => {\n  item.json.body_html = item.json.body_html\n    .replace(/<p[^>]*>/g, \"\")\n    .replace(/<\\/p>/g, \"\");\n  return item;\n});\nreturn updatedItems;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        -160
+      ],
+      "id": "94fc84bf-5a12-48af-8823-b90293d2e4dd",
+      "name": "Cleaner html tags"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LÜTFEN MEVCUT CODE DÜĞÜMÜNÜZÜ BU KOD İLE DEĞİŞTİRİN\nconst htmlContent = $input.item.json.data;\n\n// JSON Ayrıştırma Mantığı\nconst regex = /<script type=\"application\\/ld\\+json\">(.+?)<\\/script>/gs;\nlet productListJson = null;\nlet match;\n\n// ItemList içeren Schema.org bloğunu bulur\nwhile ((match = regex.exec(htmlContent)) !== null) {\n    try {\n        const potentialJson = JSON.parse(match[1]);\n        if (potentialJson['@type'] === 'ItemList' && potentialJson.hasOwnProperty('itemListElement')) {\n            productListJson = potentialJson;\n            break;\n        }\n    } catch (e) {\n        continue;\n    }\n}\n\nif (!productListJson || productListJson.itemListElement.length === 0) {\n    return [];\n}\n\nconst newItems = productListJson.itemListElement.map(product => {\n    const item = product.item;\n\n    const priceString = item.offers.price;\n    \n    // FİYAT ÇARPIMI VE TEMİZLEME\n    \n    // 1. SADECE RAKAMLARI VE NOKTAYI KORUYAN REGEX ile temizleme.\n    const aggressiveCleanedString = priceString.replace(/[^\\d.]/g, ''); \n\n    // 2. Float'a çevir (Ondalıklı sayı).\n    const originalPriceFloat = parseFloat(aggressiveCleanedString); \n    \n    let multipliedPrice = null;\n    \n    if (!isNaN(originalPriceFloat)) {\n        // 3. Fiyatı 10 ile çarp.\n        const calculatedPrice = originalPriceFloat * 10;\n        // Çıktıyı 2 ondalık basamakla string olarak formatla (Örn: \"259.90\").\n        multipliedPrice = calculatedPrice.toFixed(2);\n    } else {\n        // Başarısız olursa hata mesajını string olarak döner.\n        multipliedPrice = \"HATA_CARPMA_BASARISIZ\"; \n    }\n\n    // İSTENEN FİNAL ÇIKTI ALANLARI\n    return {\n        json: {\n            \"Ürün_Adı\": item.name,\n            \"Fiyat\": multipliedPrice,\n            \"Para_Birimi\": item.offers.priceCurrency,\n            \"URL\": item.offers.url\n        }\n    };\n});\n\nreturn newItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        336
+      ],
+      "id": "78dbc99d-5b5f-4ae7-9d49-c968ea5e2a6d",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -528,
+        560
+      ],
+      "id": "78e91fe4-c34a-4998-82de-0a087d179d0e",
+      "name": "Merge",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "=https://cosibella.com.tr/bujiteri-bileklik?o=2&page=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1072,
+        336
+      ],
+      "id": "fb19cd3c-ca83-43dc-9437-25738d619421",
+      "name": "Bracelet"
+    },
+    {
+      "parameters": {
+        "url": "=https://cosibella.com.tr/kolye-modelleri?o=3&page=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1072,
+        512
+      ],
+      "id": "f3c21d8b-5a19-45c1-85c5-813a05f2dedf",
+      "name": "Necklace"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LÜTFEN MEVCUT CODE DÜĞÜMÜNÜZÜ BU KOD İLE DEĞİŞTİRİN\nconst htmlContent = $input.item.json.data;\n\n// JSON Ayrıştırma Mantığı\nconst regex = /<script type=\"application\\/ld\\+json\">(.+?)<\\/script>/gs;\nlet productListJson = null;\nlet match;\n\n// ItemList içeren Schema.org bloğunu bulur\nwhile ((match = regex.exec(htmlContent)) !== null) {\n    try {\n        const potentialJson = JSON.parse(match[1]);\n        if (potentialJson['@type'] === 'ItemList' && potentialJson.hasOwnProperty('itemListElement')) {\n            productListJson = potentialJson;\n            break;\n        }\n    } catch (e) {\n        continue;\n    }\n}\n\nif (!productListJson || productListJson.itemListElement.length === 0) {\n    return [];\n}\n\nconst newItems = productListJson.itemListElement.map(product => {\n    const item = product.item;\n\n    const priceString = item.offers.price;\n    \n    // FİYAT ÇARPIMI VE TEMİZLEME\n    \n    // 1. SADECE RAKAMLARI VE NOKTAYI KORUYAN REGEX ile temizleme.\n    const aggressiveCleanedString = priceString.replace(/[^\\d.]/g, ''); \n\n    // 2. Float'a çevir (Ondalıklı sayı).\n    const originalPriceFloat = parseFloat(aggressiveCleanedString); \n    \n    let multipliedPrice = null;\n    \n    if (!isNaN(originalPriceFloat)) {\n        // 3. Fiyatı 10 ile çarp.\n        const calculatedPrice = originalPriceFloat * 10;\n        // Çıktıyı 2 ondalık basamakla string olarak formatla (Örn: \"259.90\").\n        multipliedPrice = calculatedPrice.toFixed(2);\n    } else {\n        // Başarısız olursa hata mesajını string olarak döner.\n        multipliedPrice = \"HATA_CARPMA_BASARISIZ\"; \n    }\n\n    // İSTENEN FİNAL ÇIKTI ALANLARI\n    return {\n        json: {\n            \"Ürün_Adı\": item.name,\n            \"Fiyat\": multipliedPrice,\n            \"Para_Birimi\": item.offers.priceCurrency,\n            \"URL\": item.offers.url\n        }\n    };\n});\n\nreturn newItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        512
+      ],
+      "id": "5f4ac386-d264-4fa4-84e6-b1adf895c8d5",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LÜTFEN MEVCUT CODE DÜĞÜMÜNÜZÜ BU KOD İLE DEĞİŞTİRİN\nconst htmlContent = $input.item.json.data;\n\n// JSON Ayrıştırma Mantığı\nconst regex = /<script type=\"application\\/ld\\+json\">(.+?)<\\/script>/gs;\nlet productListJson = null;\nlet match;\n\n// ItemList içeren Schema.org bloğunu bulur\nwhile ((match = regex.exec(htmlContent)) !== null) {\n    try {\n        const potentialJson = JSON.parse(match[1]);\n        if (potentialJson['@type'] === 'ItemList' && potentialJson.hasOwnProperty('itemListElement')) {\n            productListJson = potentialJson;\n            break;\n        }\n    } catch (e) {\n        continue;\n    }\n}\n\nif (!productListJson || productListJson.itemListElement.length === 0) {\n    return [];\n}\n\nconst newItems = productListJson.itemListElement.map(product => {\n    const item = product.item;\n\n    const priceString = item.offers.price;\n    \n    // FİYAT ÇARPIMI VE TEMİZLEME\n    \n    // 1. SADECE RAKAMLARI VE NOKTAYI KORUYAN REGEX ile temizleme.\n    const aggressiveCleanedString = priceString.replace(/[^\\d.]/g, ''); \n\n    // 2. Float'a çevir (Ondalıklı sayı).\n    const originalPriceFloat = parseFloat(aggressiveCleanedString); \n    \n    let multipliedPrice = null;\n    \n    if (!isNaN(originalPriceFloat)) {\n        // 3. Fiyatı 10 ile çarp.\n        const calculatedPrice = originalPriceFloat * 10;\n        // Çıktıyı 2 ondalık basamakla string olarak formatla (Örn: \"259.90\").\n        multipliedPrice = calculatedPrice.toFixed(2);\n    } else {\n        // Başarısız olursa hata mesajını string olarak döner.\n        multipliedPrice = \"HATA_CARPMA_BASARISIZ\"; \n    }\n\n    // İSTENEN FİNAL ÇIKTI ALANLARI\n    return {\n        json: {\n            \"Ürün_Adı\": item.name,\n            \"Fiyat\": multipliedPrice,\n            \"Para_Birimi\": item.offers.priceCurrency,\n            \"URL\": item.offers.url\n        }\n    };\n});\n\nreturn newItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        688
+      ],
+      "id": "e0c5856d-8a74-4c4f-859e-d39f6f56f358",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LÜTFEN MEVCUT CODE DÜĞÜMÜNÜZÜ BU KOD İLE DEĞİŞTİRİN\nconst htmlContent = $input.item.json.data;\n\n// JSON Ayrıştırma Mantığı\nconst regex = /<script type=\"application\\/ld\\+json\">(.+?)<\\/script>/gs;\nlet productListJson = null;\nlet match;\n\n// ItemList içeren Schema.org bloğunu bulur\nwhile ((match = regex.exec(htmlContent)) !== null) {\n    try {\n        const potentialJson = JSON.parse(match[1]);\n        if (potentialJson['@type'] === 'ItemList' && potentialJson.hasOwnProperty('itemListElement')) {\n            productListJson = potentialJson;\n            break;\n        }\n    } catch (e) {\n        continue;\n    }\n}\n\nif (!productListJson || productListJson.itemListElement.length === 0) {\n    return [];\n}\n\nconst newItems = productListJson.itemListElement.map(product => {\n    const item = product.item;\n\n    const priceString = item.offers.price;\n    \n    // FİYAT ÇARPIMI VE TEMİZLEME\n    \n    // 1. SADECE RAKAMLARI VE NOKTAYI KORUYAN REGEX ile temizleme.\n    const aggressiveCleanedString = priceString.replace(/[^\\d.]/g, ''); \n\n    // 2. Float'a çevir (Ondalıklı sayı).\n    const originalPriceFloat = parseFloat(aggressiveCleanedString); \n    \n    let multipliedPrice = null;\n    \n    if (!isNaN(originalPriceFloat)) {\n        // 3. Fiyatı 10 ile çarp.\n        const calculatedPrice = originalPriceFloat * 10;\n        // Çıktıyı 2 ondalık basamakla string olarak formatla (Örn: \"259.90\").\n        multipliedPrice = calculatedPrice.toFixed(2);\n    } else {\n        // Başarısız olursa hata mesajını string olarak döner.\n        multipliedPrice = \"HATA_CARPMA_BASARISIZ\"; \n    }\n\n    // İSTENEN FİNAL ÇIKTI ALANLARI\n    return {\n        json: {\n            \"Ürün_Adı\": item.name,\n            \"Fiyat\": multipliedPrice,\n            \"Para_Birimi\": item.offers.priceCurrency,\n            \"URL\": item.offers.url\n        }\n    };\n});\n\nreturn newItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        864
+      ],
+      "id": "0ff002fa-894a-4a6c-8a54-5cf7924ed8b7",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "url": "=https://cosibella.com.tr/yuzuk",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1072,
+        864
+      ],
+      "id": "a1fbe77a-99f2-4375-96dd-deb51ab61a6d",
+      "name": "Rings"
+    },
+    {
+      "parameters": {
+        "url": "=https://cosibella.com.tr/kupe-modelleri",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1072,
+        672
+      ],
+      "id": "8be1ff3c-b358-4ee0-b4ad-2aca41f02315",
+      "name": "Earring"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "websearchdata",
+          "mode": "list",
+          "cachedResultName": "websearchdata"
+        },
+        "embeddingBatchSize": 100,
+        "options": {
+          "pineconeNamespace": "jewelrywebsearch"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        592
+      ],
+      "id": "f48d010d-78aa-45ef-b275-ced9084af329",
+      "name": "Pinecone Vector Store",
+      "credentials": {
+        "pineconeApi": {
+          "id": "Ih78OiUT4soXAONd",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        560,
+        832
+      ],
+      "id": "02018fbb-a4b4-4c56-a8c3-b74094ea0c81",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "NWlEQjskQsw7TkMf",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        816,
+        816
+      ],
+      "id": "ad9bfac6-e047-4166-a229-8ad2dddde981",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkSize": 500,
+        "chunkOverlap": 25,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        816,
+        976
+      ],
+      "id": "33876f2b-8ce0-42d7-9309-3107a631e899",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "html": "={{ $json.translatedText }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        160,
+        592
+      ],
+      "id": "4c7259f1-c6f2-467d-b54f-93bca64bb9f2",
+      "name": "Markdown"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        592
+      ],
+      "id": "5c7feb11-c65c-4377-a499-18bc22f7460a",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolSerpApi",
+      "typeVersion": 1,
+      "position": [
+        128,
+        176
+      ],
+      "id": "92b09ee6-5138-431d-88d9-e812c61584ed",
+      "name": "SerpAPI",
+      "credentials": {
+        "serpApi": {
+          "id": "A2U2QzEF847rr944",
+          "name": "SerpAPI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        336
+      ],
+      "id": "8c2bdb52-7c77-415a-b7c4-2bb5065094a5",
+      "name": "Embeddings OpenAI1",
+      "credentials": {
+        "openAiApi": {
+          "id": "NWlEQjskQsw7TkMf",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1jesZvWLM8meYrlOrL8wAUlzjOr4ihGzUuWnxLBymNbM",
+          "mode": "list",
+          "cachedResultName": "Prices suggested by AI ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jesZvWLM8meYrlOrL8wAUlzjOr4ihGzUuWnxLBymNbM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Names&Prices",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jesZvWLM8meYrlOrL8wAUlzjOr4ihGzUuWnxLBymNbM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Names of Product": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Names_of_Product', ``, 'string') }}",
+            "Price of Product": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Price_of_Product', ``, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Names of Product",
+              "displayName": "Names of Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Price of Product",
+              "displayName": "Price of Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        160
+      ],
+      "id": "55652bac-7c87-4f07-befc-de2baf4ddf70",
+      "name": "offer",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "FyRQ4p3pIGD9bKdS",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Work with websearchdata.",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "websearchdata",
+          "mode": "list",
+          "cachedResultName": "websearchdata"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        384,
+        176
+      ],
+      "id": "27721676-9c2d-4013-b539-b0390899aa1c",
+      "name": "Vector Store Retriever",
+      "credentials": {
+        "pineconeApi": {
+          "id": "Ih78OiUT4soXAONd",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1424,
+        640
+      ],
+      "id": "89381230-110b-4696-9ac6-f867dae7a07e",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.product_list_html }}",
+        "translateTo": "={{\"en\"}}"
+      },
+      "type": "n8n-nodes-base.googleTranslate",
+      "typeVersion": 2,
+      "position": [
+        0,
+        592
+      ],
+      "id": "d2fffa24-25dd-4af3-87c5-2cdaf5d01964",
+      "name": "Translate a language",
+      "credentials": {
+        "googleTranslateOAuth2Api": {
+          "id": "y0z1nf5rrithN2YU",
+          "name": "Google Translate account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.title }}\n{{ $json.body_html }}",
+        "translateTo": "en"
+      },
+      "type": "n8n-nodes-base.googleTranslate",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        -160
+      ],
+      "id": "8bd25795-dc63-4cf0-a5e5-63da0cd9a801",
+      "name": "Translate a language1",
+      "credentials": {
+        "googleTranslateOAuth2Api": {
+          "id": "y0z1nf5rrithN2YU",
+          "name": "Google Translate account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "9b692948-552d-4bd5-b485-b36c57a6c1d9",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1088,
+        -160
+      ],
+      "id": "9b6b240d-7b15-4fb7-8dd1-c126ac6075b7",
+      "name": "From Streamlit Webhook",
+      "webhookId": "9b692948-552d-4bd5-b485-b36c57a6c1d9"
+    },
+    {
+      "parameters": {
+        "content": "# Part 1: Data Handling & Request Processing\n\n### Workflow Overview:\n1. **Data Reception:** The workflow receives a POST request from the Streamlit webpage to trigger execution.  \n2. **Fetching Products:** It retrieves products from Shopify using the Shopify tool.  \n3. **Data Cleaning:** The incoming product descriptions contain HTML tags, which are removed using a Code Node.  \n4. **Translation:** The product data is originally in Turkish, so we translate it into English using the Google Translate tool.  \n5. **Data Simplification:** Before sending the data to the AI Agent, we simplify it to reduce complexity and improve processing efficiency.  \n6. **AI Processing:** Finally, the cleaned, translated, and simplified data is sent to the AI Agent for further actions (like analysis, recommendations, or price optimization).  \n",
+        "height": 336,
+        "width": 960,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1104,
+        -576
+      ],
+      "id": "37c893b2-b422-421f-8bfa-9aa136fd6413",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "product",
+        "operation": "getAll",
+        "returnAll": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.shopify",
+      "typeVersion": 1,
+      "position": [
+        -848,
+        -160
+      ],
+      "id": "87d96df8-b06a-4a2d-a010-8eaf6b7ccb3c",
+      "name": "Shopify",
+      "credentials": {
+        "shopifyAccessTokenApi": {
+          "id": "JvOn1GxhA60zCQId",
+          "name": "shopify_admin_credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0bc8b7e6-667a-4d51-9477-8736ea3abe0c",
+              "name": "Title",
+              "value": "={{ $json.translatedText }}",
+              "type": "string"
+            },
+            {
+              "id": "530d769f-455d-464d-a4d5-045e7e843825",
+              "name": "Price",
+              "value": "={{ $('Cleaner html tags').item.json.variants[0].price }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        -160
+      ],
+      "id": "6ed28ec7-cea6-4bca-aaac-8d7690716df7",
+      "name": "Creating Table of Title and Price"
+    },
+    {
+      "parameters": {
+        "content": "# Part 2: AI Agent (RAG)\n\n### Workflow Overview:\n1. **Data Comparison:** The incoming product price and title are compared with our existing data in the *Vector Store* database.  \n2. **Fallback Search:** If no comparable data is found, SerpAPI is used to search Google for relevant information, which is then compared.  \n3. **Decision Making:** The AI Agent determines the final price of the product based on available data and comparisons.  \n4. **Recording Offers:** The Agent writes the final offered price and product title to our Google Spreadsheet (Offer Tool).  \n5. **Calculations:** Any necessary pricing calculations are performed using the Calculator tool.  \n6. **Prompt Design:** The most crucial part of this workflow is the **Agent Prompt**, which guides the AI in making accurate pricing decisions.  \n",
+        "height": 320,
+        "width": 816,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -576
+      ],
+      "id": "5102c261-ac00-464c-aaa9-888e5c0f88e0",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# WEB SCRAPING AND CREATING RAG PART\n### We use https request for getting datas from determined websites. We got data by using https nodes and we got all data.\n### We use Code tool to clean JSON and get readable data.\n### Then we create data list by merging all datas using Merge tools.\n### We should convert our JSON to HTML for using Markdown tool.\n### So we use Code Node(Convert to HTML)\n### Then translate data to English language.\n### If we want to work our RAG and Vector Stone Database properly, we should use Markdown. Our data is simple. So i prefer Markdown node to convert this data to Markdown format.\n### Note: If your data is more complicated, you can use FireCrawl or Llama.\n### Then we convert our string data to file. Because our Pinecone Vector Stone doesn't accept String data. We don't send String data to the Vector Stone Database.\n### Lastly, we send our data to Vector Store.",
+        "height": 400,
+        "width": 1504,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1296,
+        1600
+      ],
+      "id": "f9e26db4-0d72-4b5a-8aee-0b4d902a59d1",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all data items from the previous node (Merge)\nconst items = $input.all();\n\n// Start the HTML table structure. The column headers are now in English.\nlet htmlTable = `\n<table style=\"width: 100%; border-collapse: collapse; font-family: Arial, sans-serif;\">\n  <thead>\n    <tr style=\"background-color: #f2f2f2;\">\n      <th style=\"border: 1px solid #dddddd; padding: 12px; text-align: left;\">Product Name</th>\n      <th style=\"border: 1px solid #dddddd; padding: 12px; text-align: right; width: 15%;\">Price</th>\n      <th style=\"border: 1px solid #dddddd; padding: 12px; width: 10%;\">Currency</th>\n    </tr>\n  </thead>\n  <tbody>\n`;\n\n// Loop through each product item\nfor (const item of items) {\n  const data = item.json;\n  \n  // NOTE: We MUST use the Turkish keys (like data.Ürün_Adı) to read the data, \n  // but we can display the English translations in the header/content above!\n  \n  // Create a table row for the product\n  htmlTable += `\n    <tr style=\"background-color: #ffffff;\">\n      <td style=\"border: 1px solid #dddddd; padding: 10px;\">\n        <a href=\"${data.URL}\" target=\"_blank\" style=\"color: #1a73e8; text-decoration: none;\">\n          ${data.Ürün_Adı}\n        </a>\n      </td>\n      <td style=\"border: 1px solid #dddddd; padding: 10px; text-align: right;\">${data.Fiyat}</td>\n      <td style=\"border: 1px solid #dddddd; padding: 10px; text-align: center;\">${data.Para_Birimi}</td>\n    </tr>\n  `;\n}\n\n// Close the HTML table\nhtmlTable += `\n  </tbody>\n</table>\n`;\n\n// Return the HTML content in a single JSON item\nreturn [\n  {\n    json: {\n      // The HTML output is stored in a property called 'product_list_html'\n      product_list_html: htmlTable \n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        592
+      ],
+      "id": "d866a91b-23e9-40db-bd5a-c79108be8820",
+      "name": "Convert to HTML"
+    }
+  ],
+  "pinData": {
+    "Merge": [
+      {
+        "json": {
+          "Ürün_Adı": "Vip  Kırmızılı Kahve Kemik Bileklik",
+          "Fiyat": "499.00",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vip-kirmizili-kahve-kemik-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Krem Boncuk Yıldız Bileklik",
+          "Fiyat": "259.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/krem-boncuk-yildiz-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Marteniçka Aşk Kalpli Bileklik",
+          "Fiyat": "259.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/martenicka-ask-kalpli-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Kristal Boncuk Saks Mavi Nazar Bileklik",
+          "Fiyat": "229.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/kristal-boncuk-saks-mavi-nazar-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Krem İnci Mavi Nazar Bileklik",
+          "Fiyat": "199.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/krem-inci-mavi-nazar-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Mavi Boncuk Pembeli Nazar Bileklik",
+          "Fiyat": "199.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/mavi-boncuk-pembeli-nazar-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Tasarım Bileklik",
+          "Fiyat": "336.50",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-tasarim-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gold Siyah Kristal Mercan Taş Bileklik",
+          "Fiyat": "308.40",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gold-siyah-kristal-ametist-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Siyah Kristal Kalp Bileklik",
+          "Fiyat": "233.60",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-siyah-kristal-kalp-bileklik"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "El Yapımı Boncuk Bileklik - mavi",
+          "Fiyat": "467.40",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/el-yapimi-boncuk-bileklik?el-yap%C4%B1m=mavi"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vip Saksmavi Yonca Y Kolye",
+          "Fiyat": "659.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vip-saksmavi-yonca-y-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vip Kırmızı Yonca Y Kolye",
+          "Fiyat": "659.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vip-kirmizi-yonca-y-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vip Krem Yonca Y Kolye",
+          "Fiyat": "659.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vip-krem-yonca-y-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vip Yeşil Cef Y Kolye",
+          "Fiyat": "659.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vip-yesil-cef-y-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Pembe Kuğu Kolye",
+          "Fiyat": "859.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-pembe-kugu-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Yılan Zincir Bombe Kalp Kolye",
+          "Fiyat": "799.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-yilan-zincir-bombe-kalp-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Best Friends Sevgi Charm Kolye",
+          "Fiyat": "799.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-best-friends-sevgi-charm-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Kalp Pati Kolye",
+          "Fiyat": "799.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-kalp-pati-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Sıralı Yıldız Kolye",
+          "Fiyat": "759.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-sirali-yildiz-kolye"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Çelik Kilitli Çıkarılabilir Charm Kolye Kutup",
+          "Fiyat": "1499.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/celik-kilitli-cikarilabilir-charm-kolye-kutup"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Mini Gümüş Renk Çiçek Küpe",
+          "Fiyat": "559.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/mini-gumus-renk-cicek-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Kalp Küpe",
+          "Fiyat": "559.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-kalp-kupe-1"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Kanat Küpe",
+          "Fiyat": "559.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-kanat-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vnt Gümüş Renk Küpe",
+          "Fiyat": "499.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vnt-gumus-renk-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Vnt Gold Küpe",
+          "Fiyat": "499.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/vnt-gold-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "İncili Deniz Yıldızı Küpe Gold",
+          "Fiyat": "599.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/incili-deniz-yildizi-kupe-gold"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "İncili Deniz Yıldızı Küpe Gümüş Renk",
+          "Fiyat": "599.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/incili-deniz-yildizi-kupe-gumus-renk"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Güneş Küpe",
+          "Fiyat": "599.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-gunes-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gold Güneş Küpe",
+          "Fiyat": "599.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gold-gunes-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Deniz Yıldızı Küpe",
+          "Fiyat": "559.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/deniz-yildizi-kupe"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Dikdörtgen Full Taş Ayarlanabilir Tarz Yüzük",
+          "Fiyat": "559.90",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/dikdortgen-full-tas-ayarlanabilir-tarz-yuzuk?y%C3%BCz%C3%BCk=g%C3%BCm%C3%BC%C5%9F"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Taşlı Ritim Yüzük Ayarlanabilir",
+          "Fiyat": "495.40",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-tasli-ritim-yuzuk-ayarlanabilir"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Renk Bohem Yüzük",
+          "Fiyat": "467.40",
+          "Para_Birimi": "TRY",
+          "URL": "https://cosibella.com.tr/gumus-renk-bohem-yuzuk"
+        }
+      },
+      {
+        "json": {
+          "Ürün Adı": "Ayarlanabilir 3'lü Yıldız Yüzük Seti",
+          "Fiyat": "359.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Bohem Turkuaz Damla Küpe",
+          "Fiyat": "329.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Gümüş Ay Tasarımlı Bilezik",
+          "Fiyat": "480.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Klasik İnci Tasma Kolye",
+          "Fiyat": "269.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Zarif Altın Kaplama Kolye",
+          "Fiyat": "500.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Adjustable 3-Piece Star Ring Set",
+          "Fiyat": "359.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Bohemian Turquoise Drop Earrings",
+          "Fiyat": "329.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Silver Moon Design Bracelet Handmade, 925 sterling silver, moon pattern",
+          "Fiyat": "480.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Classic Pearl Choker Necklace",
+          "Fiyat": "269.00",
+          "Para_Birimi": "TRY"
+        }
+      },
+      {
+        "json": {
+          "Ürün_Adı": "Elegant Gold Plated Necklace Minimalist and stylish design, ideal for daily use.",
+          "Fiyat": "500.00 TRY",
+          "Para_Birimi": "TRY"
+        }
+      }
+    ],
+    "Translate a language1": [
+      {
+        "json": {
+          "translatedText": "Adjustable 3-Piece Star Ring Set. Thin band rings in three sizes. Tarnish-resistant steel.",
+          "detectedSourceLanguage": "tr"
+        }
+      },
+      {
+        "json": {
+          "translatedText": "Bohemian Turquoise Drop Earrings. Natural turquoise stone, bronze plated. Light and eye-catching.",
+          "detectedSourceLanguage": "tr"
+        }
+      },
+      {
+        "json": {
+          "translatedText": "Silver Moon Design Bracelet Handmade, 925 sterling silver, moon pattern.",
+          "detectedSourceLanguage": "tr"
+        }
+      },
+      {
+        "json": {
+          "translatedText": "Classic Pearl Choker Necklace. Freshwater pearls and rhodium-plated clasp. Timeless elegance.",
+          "detectedSourceLanguage": "tr"
+        }
+      },
+      {
+        "json": {
+          "translatedText": "Elegant Gold Plated Necklace Minimalist and stylish design, ideal for daily use.",
+          "detectedSourceLanguage": "tr"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleaner html tags": {
+      "main": [
+        [
+          {
+            "node": "Translate a language1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bracelet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Necklace": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Rings": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Earring": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Convert to HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SerpAPI": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Vector Store Retriever",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "offer": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store Retriever": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Bracelet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Necklace",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Earring",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Rings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate a language": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate a language1": {
+      "main": [
+        [
+          {
+            "node": "Creating Table of Title and Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Streamlit Webhook": {
+      "main": [
+        [
+          {
+            "node": "Shopify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shopify": {
+      "main": [
+        [
+          {
+            "node": "Cleaner html tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Creating Table of Title and Price": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to HTML": {
+      "main": [
+        [
+          {
+            "node": "Translate a language",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "bQ58Rz0EDSYDsFJB"
+  },
+  "versionId": "254ed693-1f97-47f4-9eb2-83b68a544307",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "66222c0c8873c24ef17b50222022b785725e8b8b959e64d1fa0b5518db9ed429"
+  },
+  "id": "YVO7CwQHYwTWIAHx",
+  "tags": []
+}

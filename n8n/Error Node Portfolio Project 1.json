@@ -1,0 +1,65 @@
+{
+  "name": "Error Node Portfolio Project 1",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "7508e710-164d-4e07-b6df-d5421157dd56",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "sendTo": "yusufkoraycan@gmail.com",
+        "subject": "Error Occure!",
+        "emailType": "text",
+        "message": "=Now : {{ $now }}\n\nUrl : {{ $json.execution.url }}\n\nError Message : {{ $json.execution.error.message }}\n\nLast Node Executed :  {{ $json.execution.lastNodeExecuted }}\n\nWorkflow Name : {{ $json.workflow.name }}\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        176,
+        0
+      ],
+      "id": "fa6db9b3-c6a6-49b4-a4e0-98d521f72408",
+      "name": "Send a message",
+      "webhookId": "57916f04-1e16-4c69-9dda-f6924c89d81e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "feYANm7VRipqb6bF",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4b98b56c-c28b-4904-b85f-025a2382a4ca",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "66222c0c8873c24ef17b50222022b785725e8b8b959e64d1fa0b5518db9ed429"
+  },
+  "id": "bQ58Rz0EDSYDsFJB",
+  "tags": []
+}
