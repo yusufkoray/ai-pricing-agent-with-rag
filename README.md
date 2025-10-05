@@ -100,11 +100,11 @@ This ensures workflow reliability and quick issue resolution.
 ---
 
 ## 📸 Gallery  
-![Workflow Overview](assets/1.png)
-![Workflow Overview](assets/2.png)
-![Workflow Overview](assets/3.png)
-![Workflow Overview](assets/4.png)
-![Workflow Overview](assets/5.png)
-![Workflow Overview](assets/6.png)
-![Workflow Overview](assets/7.png)
+![Workflow Overview](assets/1.PNG)
+![Workflow Overview](assets/2.PNG)
+![Workflow Overview](assets/3.PNG)
+![Workflow Overview](assets/4.PNG)
+![Workflow Overview](assets/5.PNG)
+![Workflow Overview](assets/6.PNG)
+![Workflow Overview](assets/7.PNG)
 
